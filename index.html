@@ -6238,6 +6238,308 @@ window.addEventListener("DOMContentLoaded", window.mj_init);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
 </script>
+    <!-- ============================================================
+  MENU 12: PRESENSI (laporan internal SD Muhammadiyah Al Mujahidin)
+  CARA PASANG: tempel SELURUH blok <script> ini di index.html,
+  SETELAH blok "KISAH PELATIHAN" dan SEBELUM <script src="asas.js">.
+  Tidak ada bagian lain yang diubah. File logo: logo_sdam.png (satu folder dengan index.html).
+============================================================ -->
+<script>
+(function () {
+  'use strict';
+  if (document.getElementById('psn-style')) return;
+
+  var KEY = 'mazdany_presensi_v1';
+  var HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+  var BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  var KET = ['Hadir', 'Tidak Hadir', 'Izin', 'Sakit', 'Cuti', 'Dinas Luar'];
+  var LIBS = {
+    pdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+          'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'],
+    xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+  };
+  var LOGO = 'logo_sdam.png';
+
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(y, m, d) { return y + '-' + p2(m + 1) + '-' + p2(d); }
+  var now = new Date();
+
+  var S = { f: { nama: '', kategori: 'Guru Agama Islam', sekolah: 'SD Muhammadiyah Al Mujahidin Wonosari', alamat: 'Jl. Mayang, Gadungsari, Wonosari, Gunung Kidul', bulan: now.getMonth(), tahun: now.getFullYear() }, d: {} };
+  try { var sv = JSON.parse(localStorage.getItem(KEY)); if (sv && sv.f) { for (var k in sv.f) S.f[k] = sv.f[k]; S.d = sv.d || {}; } } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function nDays() { return new Date(+S.f.tahun, +S.f.bulan + 1, 0).getDate(); }
+  function hariOf(d) { return HARI[new Date(+S.f.tahun, +S.f.bulan, d).getDay()]; }
+  function isWeekend(d) { var w = new Date(+S.f.tahun, +S.f.bulan, d).getDay(); return w === 0 || w === 6; }
+  function rec(d) { return S.d[iso(+S.f.tahun, +S.f.bulan, d)] || { m: '', p: '', k: '' }; }
+  function ketOf(r) { return r.k || (r.m ? 'Hadir' : 'Tidak Hadir'); }
+  function t8(v) { return v ? (v.length === 5 ? v + ':00' : v) : ''; }
+  function title() { return 'PRESENSI ' + BLN[+S.f.bulan].toUpperCase() + ' ' + S.f.tahun; }
+  function fname() { return 'Presensi_' + (S.f.nama || 'Guru').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '') + '_' + BLN[+S.f.bulan] + '_' + S.f.tahun; }
+
+  var CSS = `
+  #portal-presensi .ps-hero{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;padding:1.4rem 1.8rem;border-radius:2rem;border:1px solid rgba(20,184,166,.3);background:rgba(4,38,31,.6)}
+  #portal-presensi .ps-hero h2{margin:.5rem 0 .3rem;font-size:1.6rem;font-weight:800;color:#67e8f9}
+  #portal-presensi .ps-hero p{margin:0;font-size:.8rem;color:#cbd5e1;max-width:40rem}
+  #portal-presensi .ps-badge{display:inline-block;font-size:.7rem;font-weight:700;padding:.3rem .8rem;border-radius:99px;background:#451a03;color:#fcd34d;border:1px solid rgba(245,158,11,.4)}
+  #portal-presensi .ps-big{font-size:3rem;padding:.8rem 1.2rem;border-radius:1.5rem;background:rgba(15,118,110,.3)}
+  #portal-presensi .ps-card{margin-top:1rem;padding:1.2rem;border-radius:1.5rem;border:2px solid rgba(20,184,166,.3);background:rgba(4,38,31,.6)}
+  #portal-presensi .ps-card h3{margin:0 0 .2rem;font-size:1.05rem;font-weight:800;color:#67e8f9}
+  #portal-presensi .ps-sub{margin:.2rem 0 .8rem;font-size:.75rem;color:#cbd5e1}
+  #portal-presensi .ps-grid{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  #portal-presensi label.ps-f{display:block;font-size:.7rem;font-weight:700;color:#5eead4}
+  #portal-presensi input[type=text],#portal-presensi input[type=number],#portal-presensi input[type=time],#portal-presensi select{width:100%;margin-top:.25rem;background:#042f2e;color:#cffafe;border:2px solid #0f766e;border-radius:.6rem;padding:.4rem .55rem;font-size:.8rem;font-family:inherit;color-scheme:dark}
+  #portal-presensi input:focus,#portal-presensi select:focus{outline:none;border-color:#22d3ee}
+  #portal-presensi .ps-btn{cursor:pointer;border:1px solid #0f766e;background:rgba(15,118,110,.3);color:#e2e8f0;font-size:.75rem;font-weight:700;padding:.5rem .9rem;border-radius:.75rem;transition:.2s}
+  #portal-presensi .ps-btn:hover{border-color:#22d3ee;color:#fff}
+  #portal-presensi .ps-btn.go{background:#0891b2;color:#fff;border-color:#22d3ee}
+  #portal-presensi .ps-btn.pdf{background:#dc2626;color:#fff;border-color:#f87171}
+  #portal-presensi .ps-btn.xl{background:#059669;color:#fff;border-color:#34d399}
+  #portal-presensi .ps-btn.warn{background:rgba(127,29,29,.5);border-color:#f87171}
+  #portal-presensi .ps-btn:disabled{opacity:.5;pointer-events:none}
+  #portal-presensi .ps-bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin-bottom:.8rem}
+  #portal-presensi .ps-bar>div{min-width:120px}
+  #portal-presensi .ps-scroll{overflow-x:auto;border-radius:1rem;border:1px solid rgba(20,184,166,.35)}
+  #portal-presensi table{width:100%;min-width:640px;border-collapse:collapse;font-size:.78rem}
+  #portal-presensi th{background:rgba(15,118,110,.5);color:#ecfeff;padding:.45rem .3rem;font-size:.7rem;white-space:nowrap}
+  #portal-presensi td{padding:.2rem .3rem;border-top:1px solid rgba(20,184,166,.2);vertical-align:middle;text-align:center;color:#e2e8f0}
+  #portal-presensi td input,#portal-presensi td select{margin-top:0;padding:.25rem .4rem;font-size:.75rem}
+  #portal-presensi tr.we td{background:rgba(127,29,29,.22)}
+  #portal-presensi td.hr{text-align:left;font-weight:700;color:#fde68a}
+  #portal-presensi .ps-stats{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0 0}
+  #portal-presensi .ps-stat{padding:.5rem .9rem;border-radius:.9rem;background:rgba(2,17,20,.6);border:1px solid rgba(20,184,166,.35);font-size:.75rem;color:#cbd5e1}
+  #portal-presensi .ps-stat b{display:block;font-size:1.3rem;color:#67e8f9}
+  #portal-presensi .ps-msg{font-size:.8rem;font-weight:700;color:#cbd5e1;min-height:1.2rem;margin-top:.5rem}
+  #portal-presensi .ps-msg.err{color:#fca5a5}#portal-presensi .ps-msg.ok{color:#6ee7b7}
+  `;
+  var st = document.createElement('style'); st.id = 'psn-style'; st.textContent = CSS; document.head.appendChild(st);
+
+  var MO = BLN.map(function (b, i) { return '<option value="' + i + '">' + b + '</option>'; }).join('');
+  var HTML =
+    '<button onclick="switchPortal(\'home\')" class="text-xs font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-2 bg-teal-950 px-3 py-1.5 rounded-lg border border-teal-800 w-fit"><i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard</button>' +
+    '<div class="ps-hero"><div><span class="ps-badge">MENU 12 • LAPORAN INTERNAL</span><h2>Presensi Bulanan</h2><p>Isi jam masuk dan pulang tiap hari, atau unggah dari Excel, lalu unduh PDF per bulan. Data tersimpan otomatis di perangkat ini.</p></div><div class="ps-big">🕘</div></div>' +
+
+    '<div class="ps-card"><h3>1. Identitas &amp; Bulan</h3><div class="ps-grid">' +
+    '<label class="ps-f">NAMA<input type="text" data-f="nama" placeholder="Nama lengkap"></label>' +
+    '<label class="ps-f">KATEGORI<input type="text" data-f="kategori" placeholder="mis. Guru Agama Islam"></label>' +
+    '<label class="ps-f">SEKOLAH<input type="text" data-f="sekolah"></label>' +
+    '<label class="ps-f">ALAMAT<input type="text" data-f="alamat"></label>' +
+    '<label class="ps-f">BULAN<select data-f="bulan">' + MO + '</select></label>' +
+    '<label class="ps-f">TAHUN<input type="number" data-f="tahun"></label></div></div>' +
+
+    '<div class="ps-card"><h3>2. Isi Presensi</h3><p class="ps-sub">Kosongkan jam untuk hari tidak hadir (otomatis “Tidak Hadir”). Tombol “Absen Sekarang” mengisi jam masuk, klik lagi untuk jam pulang.</p>' +
+    '<div class="ps-bar"><button class="ps-btn go" data-act="now">⏱ Absen Sekarang</button>' +
+    '<button class="ps-btn" data-act="fill">📅 Isi Hari Kerja 07:00–14:00</button>' +
+    '<button class="ps-btn xl" data-act="imp">⬆ Unggah Excel</button>' +
+    '<button class="ps-btn" data-act="tpl">⬇ Unduh Template Excel</button>' +
+    '<button class="ps-btn warn" data-act="clr">Kosongkan Bulan Ini</button>' +
+    '<input type="file" id="ps-file" accept=".xlsx,.xls,.csv" style="display:none"></div>' +
+    '<div class="ps-scroll"><table><thead><tr><th style="width:60px">TANGGAL</th><th style="width:90px">HARI</th><th>JAM MASUK</th><th>JAM PULANG</th><th style="width:150px">KETERANGAN</th></tr></thead><tbody id="ps-body"></tbody></table></div>' +
+    '<div class="ps-stats" id="ps-stats"></div></div>' +
+
+    '<div class="ps-card"><h3>3. Unduh Laporan</h3><div class="ps-bar"><button class="ps-btn pdf" data-act="pdf">📄 Unduh PDF</button><button class="ps-btn xl" data-act="xls">📊 Unduh Excel</button><button class="ps-btn warn" data-act="reset">Reset Semua Data</button></div><div class="ps-msg" id="ps-msg"></div></div>';
+
+  var R;
+  function msg(t, kind) { var m = document.getElementById('ps-msg'); if (m) { m.textContent = t || ''; m.className = 'ps-msg' + (kind ? ' ' + kind : ''); } }
+
+  function renderRows() {
+    var h = '', n = nDays();
+    for (var d = 1; d <= n; d++) {
+      var r = rec(d), key = iso(+S.f.tahun, +S.f.bulan, d);
+      var opts = '<option value="">Otomatis (' + (r.m ? 'Hadir' : 'Tidak Hadir') + ')</option>' + KET.map(function (x) { return '<option' + (r.k === x ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+      h += '<tr class="' + (isWeekend(d) ? 'we' : '') + '" data-d="' + key + '"><td>' + d + '</td><td class="hr">' + hariOf(d) + '</td>' +
+        '<td><input type="time" step="1" data-k="m" value="' + esc(t8(r.m)) + '"></td>' +
+        '<td><input type="time" step="1" data-k="p" value="' + esc(t8(r.p)) + '"></td>' +
+        '<td><select data-k="k">' + opts + '</select></td></tr>';
+    }
+    document.getElementById('ps-body').innerHTML = h; stats();
+  }
+  function stats() {
+    var n = nDays(), hd = 0, td = 0, other = 0;
+    for (var d = 1; d <= n; d++) { var k = ketOf(rec(d)); if (k === 'Hadir') hd++; else if (k === 'Tidak Hadir') td++; else other++; }
+    document.getElementById('ps-stats').innerHTML = '<div class="ps-stat"><b>' + hd + '</b>Hadir</div><div class="ps-stat"><b>' + td + '</b>Tidak Hadir</div><div class="ps-stat"><b>' + other + '</b>Izin/Sakit/Cuti/Dinas</div>';
+  }
+  function fillFields() {
+    R.querySelectorAll('[data-f]').forEach(function (el) { el.value = S.f[el.dataset.f] == null ? '' : S.f[el.dataset.f]; });
+  }
+
+  function setRec(key, o) { var r = S.d[key] || { m: '', p: '', k: '' }; for (var k in o) r[k] = o[k]; S.d[key] = r; }
+
+  function absenNow() {
+    var y = now = new Date(), key = iso(y.getFullYear(), y.getMonth(), y.getDate()), t = p2(y.getHours()) + ':' + p2(y.getMinutes()) + ':' + p2(y.getSeconds());
+    S.f.bulan = y.getMonth(); S.f.tahun = y.getFullYear();
+    var r = S.d[key] || {};
+    if (!r.m) { setRec(key, { m: t }); msg('Jam masuk dicatat ' + t + ' ✔', 'ok'); }
+    else { setRec(key, { p: t }); msg('Jam pulang dicatat ' + t + ' ✔', 'ok'); }
+    save(); fillFields(); renderRows();
+  }
+  function fillWork() {
+    if (!confirm('Isi semua hari Senin–Jumat yang masih kosong dengan 07:00–14:00?')) return;
+    for (var d = 1; d <= nDays(); d++) {
+      if (isWeekend(d)) continue;
+      var key = iso(+S.f.tahun, +S.f.bulan, d), r = S.d[key];
+      if (!r || (!r.m && !r.p && !r.k)) setRec(key, { m: '07:00:00', p: '14:00:00' });
+    }
+    save(); renderRows(); msg('Hari kerja terisi. Ubah hari libur/izin secara manual.', 'ok');
+  }
+
+  /* ====== LIBRARY ====== */
+  function loadScript(src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error(src)); }; document.head.appendChild(s); }); }
+  async function libPdf() { if (!window.jspdf) await loadScript(LIBS.pdf[0]); if (!window.jspdf.jsPDF.API.autoTable) await loadScript(LIBS.pdf[1]); }
+  async function libXl() { if (!window.XLSX) await loadScript(LIBS.xlsx); }
+  function dl(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+
+  /* ====== EXCEL: IMPOR ====== */
+  function normTime(v) {
+    if (v === '' || v == null) return '';
+    if (typeof v === 'number') { var f = v % 1, s = Math.round(f * 86400); return p2(Math.floor(s / 3600) % 24) + ':' + p2(Math.floor(s % 3600 / 60)) + ':' + p2(s % 60); }
+    var m = String(v).trim().match(/^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/);
+    return m ? p2(+m[1]) + ':' + m[2] + ':' + (m[3] || '00') : '';
+  }
+  function normDate(v) {
+    if (v === '' || v == null) return null;
+    if (typeof v === 'number') { var d = new Date(Math.round((v - 25569) * 86400000)); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()]; }
+    var s = String(v).trim(), m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return [+m[1], +m[2] - 1, +m[3]];
+    if ((m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/))) return [+m[3], +m[2] - 1, +m[1]];
+    return null;
+  }
+  async function importXl(file) {
+    try {
+      msg('Membaca Excel…'); await libXl();
+      var wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      var rows = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: true, defval: '' });
+      var cnt = 0, first = null;
+      rows.forEach(function (row) {
+        var o = {}; for (var k in row) o[String(k).trim().toUpperCase().replace(/\s+/g, '_')] = row[k];
+        var dt = normDate(o.TANGGAL); if (!dt) return;
+        if (!first) first = dt;
+        var kt = String(o.KETERANGAN || '').trim().toLowerCase(), kk = '';
+        KET.forEach(function (x) { if (x.toLowerCase() === kt) kk = x; });
+        setRec(iso(dt[0], dt[1], dt[2]), { m: normTime(o.JAM_MASUK), p: normTime(o.JAM_PULANG), k: kk }); cnt++;
+      });
+      if (!cnt) { msg('Tidak ada baris valid. Pakai kolom TANGGAL, JAM_MASUK, JAM_PULANG (unduh template).', 'err'); return; }
+      S.f.tahun = first[0]; S.f.bulan = first[1]; save(); fillFields(); renderRows();
+      msg('Berhasil memuat ' + cnt + ' baris dari Excel ✔', 'ok');
+    } catch (e) { console.error(e); msg('Gagal membaca Excel. Pastikan internet aktif dan format sesuai template.', 'err'); }
+  }
+  async function tplXl() {
+    try {
+      await libXl(); var a = [['TANGGAL', 'JAM_MASUK', 'JAM_PULANG', 'KETERANGAN']];
+      for (var d = 1; d <= nDays(); d++) { var r = rec(d); a.push([iso(+S.f.tahun, +S.f.bulan, d), t8(r.m) || null, t8(r.p) || null, r.k || '']); }
+      var wb = window.XLSX.utils.book_new(), ws = window.XLSX.utils.aoa_to_sheet(a); ws['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }];
+      window.XLSX.utils.book_append_sheet(wb, ws, 'Presensi');
+      window.XLSX.writeFile(wb, 'Presensi_' + BLN[+S.f.bulan] + '_' + S.f.tahun + '.xlsx');
+      msg('Excel diunduh ✔ (kosongkan JAM untuk hari tidak hadir).', 'ok');
+    } catch (e) { msg('Gagal membuat Excel. Cek internet.', 'err'); }
+  }
+
+  /* ====== PDF ====== */
+  function loadLogo() { return new Promise(function (ok) { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); ok({ d: c.toDataURL('image/png'), w: im.width, h: im.height }); } catch (e) { ok(null); } }; im.onerror = function () { ok(null); }; im.src = LOGO; }); }
+  async function pdf() {
+    try {
+      msg('Menyiapkan PDF…'); await libPdf(); var logo = await loadLogo();
+      var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, H = 297, mg = 15, G = [15, 92, 74];
+      var cx = W / 2 + (logo ? 8 : 0);
+      if (logo) { var k = Math.min(20 / logo.w, 22 / logo.h); doc.addImage(logo.d, 'PNG', mg, 11, logo.w * k, logo.h * k); }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(G[0], G[1], G[2]);
+      doc.text((S.f.sekolah || '').toUpperCase(), cx, 18, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(71, 85, 105);
+      doc.text(S.f.alamat || '', cx, 24, { align: 'center' });
+      doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.text('Laporan Presensi Internal', cx, 29, { align: 'center' });
+      doc.setDrawColor(G[0], G[1], G[2]); doc.setLineWidth(1.2); doc.line(mg, 37, W - mg, 37); doc.setLineWidth(.3); doc.line(mg, 38.5, W - mg, 38.5);
+      doc.setTextColor(0); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+      var tt = title(); doc.text(tt, W / 2, 50, { align: 'center' }); var tw = doc.getTextWidth(tt); doc.setLineWidth(.5); doc.setDrawColor(0); doc.line(W / 2 - tw / 2, 51.5, W / 2 + tw / 2, 51.5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      doc.text('Nama', mg, 61); doc.text(': ' + (S.f.nama || '').toUpperCase(), 40, 61);
+      doc.text('Kategori', mg, 66.5); doc.text(': ' + (S.f.kategori || '').toUpperCase(), 40, 66.5);
+      var body = [], hd = 0, n = nDays();
+      for (var d = 1; d <= n; d++) { var r = rec(d), kt = ketOf(r); if (kt === 'Hadir') hd++; body.push([String(d), hariOf(d), t8(r.m) || '-', t8(r.p) || '-', kt]); }
+      var rh = n > 30 ? 6 : 6.3;
+      doc.autoTable({
+        startY: 70, head: [['TANGGAL', 'HARI', 'JAM MASUK', 'JAM PULANG', 'KETERANGAN']], body: body, theme: 'grid', margin: { left: mg, right: mg },
+        styles: { font: 'helvetica', fontSize: 9, cellPadding: { top: (rh - 3.2) / 2, bottom: (rh - 3.2) / 2, left: 2, right: 2 }, lineColor: [51, 65, 85], lineWidth: .2, textColor: 0, valign: 'middle', halign: 'center' },
+        headStyles: { fillColor: G, textColor: 255, fontStyle: 'bold' },
+        columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 32, halign: 'left' }, 2: { cellWidth: 38 }, 3: { cellWidth: 38 }, 4: { cellWidth: 48 } },
+        didParseCell: function (h) {
+          if (h.section !== 'body') return;
+          if (body[h.row.index][4] !== 'Hadir') { h.cell.styles.fillColor = [254, 226, 226]; if (h.column.index === 4) h.cell.styles.textColor = [185, 28, 28]; }
+          else if (h.row.index % 2 === 1) h.cell.styles.fillColor = [240, 253, 244];
+        }
+      });
+      var y = doc.lastAutoTable.finalY + 7;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(G[0], G[1], G[2]);
+      doc.text('Ringkasan: Hadir ' + hd + ' hari  |  Tidak hadir/lainnya ' + (n - hd) + ' hari', mg, y);
+      doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(100, 116, 139);
+      doc.text('Dokumen internal ' + (S.f.sekolah || ''), W / 2, H - 12, { align: 'center' });
+      doc.save(fname() + '.pdf'); msg('PDF berhasil dibuat ✔', 'ok');
+    } catch (e) { console.error(e); msg('Gagal membuat PDF. Pastikan internet aktif, lalu coba lagi.', 'err'); }
+  }
+  async function xls() {
+    try {
+      await libXl(); var a = [['TANGGAL', 'HARI', 'JAM MASUK', 'JAM PULANG', 'KETERANGAN']];
+      for (var d = 1; d <= nDays(); d++) { var r = rec(d); a.push([d, hariOf(d), t8(r.m) || '-', t8(r.p) || '-', ketOf(r)]); }
+      var wb = window.XLSX.utils.book_new(), ws = window.XLSX.utils.aoa_to_sheet(a); ws['!cols'] = [{ wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 14 }];
+      window.XLSX.utils.book_append_sheet(wb, ws, BLN[+S.f.bulan]); window.XLSX.writeFile(wb, fname() + '.xlsx'); msg('Excel berhasil dibuat ✔', 'ok');
+    } catch (e) { msg('Gagal membuat Excel.', 'err'); }
+  }
+
+  /* ====== PEMASANGAN ====== */
+  function init() {
+    var anchor = document.getElementById('portal-praktik') || document.getElementById('portal-lkh') || document.getElementById('portal-korektor') || document.getElementById('portal-home');
+    if (!anchor || document.getElementById('portal-presensi')) return;
+    R = document.createElement('div');
+    R.id = 'portal-presensi'; R.className = 'w-full max-w-6xl hidden space-y-4'; R.innerHTML = HTML;
+    anchor.parentNode.insertBefore(R, anchor.nextSibling);
+    fillFields(); renderRows();
+
+    R.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t.dataset.f) { S.f[t.dataset.f] = t.value; save(); if (t.dataset.f === 'bulan' || t.dataset.f === 'tahun') renderRows(); return; }
+      var tr = t.closest && t.closest('tr[data-d]');
+      if (tr && t.dataset.k) { var o = {}; o[t.dataset.k] = t.value; setRec(tr.dataset.d, o); save(); stats(); }
+    });
+    R.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.id === 'ps-file' && t.files[0]) { importXl(t.files[0]); t.value = ''; }
+      if (t.dataset.f === 'bulan' || t.dataset.f === 'tahun') renderRows();
+      if (t.dataset.k === 'k') renderRows();
+    });
+    R.addEventListener('click', function (e) {
+      var a = e.target.dataset.act; if (!a) return;
+      if (a === 'now') absenNow(); else if (a === 'fill') fillWork();
+      else if (a === 'imp') document.getElementById('ps-file').click();
+      else if (a === 'tpl') tplXl(); else if (a === 'pdf') pdf(); else if (a === 'xls') xls();
+      else if (a === 'clr') { if (confirm('Kosongkan semua isian ' + BLN[+S.f.bulan] + ' ' + S.f.tahun + '?')) { for (var d = 1; d <= nDays(); d++) delete S.d[iso(+S.f.tahun, +S.f.bulan, d)]; save(); renderRows(); } }
+      else if (a === 'reset') { if (confirm('Hapus SEMUA data presensi (semua bulan) dari perangkat ini?')) { S.d = {}; save(); renderRows(); msg('Semua data direset.', 'ok'); } }
+    });
+
+    var nav = document.getElementById('btn-portal-korektor');
+    if (nav && !document.getElementById('btn-portal-presensi')) {
+      var b = document.createElement('button');
+      b.id = 'btn-portal-presensi'; b.className = nav.className.replace(/\bactive\b/, '').trim();
+      b.setAttribute('onclick', "switchPortal('presensi')");
+      b.innerHTML = '<i class="fa-solid fa-clock mr-1"></i> 12. PRESENSI';
+      nav.parentNode.appendChild(b);
+    }
+    var g = document.querySelector('#portal-home > .grid');
+    if (g) {
+      var tile = document.createElement('div');
+      tile.setAttribute('onclick', "switchPortal('presensi')");
+      tile.className = 'metro-tile p-6 rounded-2xl cursor-pointer flex flex-col justify-between h-48 border-lime-500/40';
+      tile.innerHTML = '<div class="flex items-center justify-between"><span class="w-12 h-12 bg-lime-950/80 rounded-xl flex items-center justify-center text-lime-300 text-2xl border border-lime-500/30"><i class="fa-solid fa-clock"></i></span><span class="text-[10px] font-bold text-lime-300 bg-lime-950 px-2.5 py-1 rounded-full uppercase border border-lime-500/30">Menu 12</span></div>' +
+        '<div><h3 class="text-lg font-bold text-white tracking-wide">PRESENSI</h3><p class="text-xs text-gray-300 mt-1">Catat jam masuk dan pulang, unggah Excel, unduh laporan PDF bulanan.</p></div>';
+      g.appendChild(tile);
+    }
+    var orig = window.switchPortal;
+    if (typeof orig === 'function') {
+      window.switchPortal = function (p) { R.classList.add('hidden'); orig(p); };
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
     <script src="asas.js"></script>
 <script src="pwa.js"></script>
 </body>
